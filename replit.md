@@ -1,120 +1,135 @@
 # School Olympiad Quiz Bot
 
-## Overview
-This is a Telegram bot for conducting school olympiad quizzes. Users can select topics and answer questions, while administrators can manage the quiz database through Excel file uploads.
+Telegram-бот для просмотра олимпиадных задач, подсказок и ответов. Пользователь выбирает год и задание, затем может перейти к другим заданиям по совпадающим темам. Бот показывает готовые материалы: проверка введённых решений и подсчёт баллов не реализованы.
 
-## Purpose
-- Provide an interactive quiz platform for students via Telegram
-- Allow admins to easily manage quiz questions through Excel files
-- Support multiple topics and difficulty levels
-- Track user progress through conversation states
+## Быстрый запуск
 
-## Current State
-- **Status**: Fully operational
-- **Platform**: Telegram bot with Flask webhook server
-- **Database**: SQLite (quiz_bot.db)
-- **Port**: 5000 (webhook endpoint for Telegram)
+Требуется Python 3.12 и доступ к Telegram API.
 
-## Project Architecture
+```sh
+python -m pip install -r requirements.txt
+python SchoolOlympiadQuizBot.py
+```
 
-### Main Components
-1. **Telegram Bot** (`python-telegram-bot` library)
-   - Handles user interactions
-   - Manages conversation flows for quizzes
-   - Provides admin panel for data management
+Перед запуском задайте переменные окружения:
 
-2. **Flask Web Server**
-   - Receives webhook updates from Telegram
-   - Runs on port 5000
-   - Endpoints:
-     - `/<BOT_TOKEN>` - Webhook endpoint (POST)
-     - `/health` - Health check endpoint (GET)
-     - `/` - Returns 404 (intentional, not used)
+| Переменная | Значение |
+| --- | --- |
+| `BOT_TOKEN` | Токен, выданный @BotFather. Обязателен. |
+| `ADMIN_IDS` | Положительные Telegram ID администраторов через запятую, например `123456789,987654321`. Обязательна; неверный элемент останавливает запуск. |
+| `BOT_DATA_DIR` | Папка для базы, изображений и состояния диалогов. По умолчанию текущая папка `.`. |
 
-3. **SQLite Database** (`quiz_bot.db`)
-   - Tables:
-     - `topics` - Quiz topics
-     - `questions` - Questions with hints, answers, difficulty
-     - `users` - User information
+В Replit добавьте значения через Secrets. Локально задайте их средствами своей оболочки; файл `.env` автоматически не загружается. Не помещайте токен в исходный код или инструкцию.
 
-4. **Conversation State Management**
-   - Persistent state storage using PicklePersistence
-   - Handles multi-step conversations for quizzes and admin tasks
+Запускайте один процесс на один токен и одну папку данных. Перед запуском копии остановите прежний процесс, включая Run в редакторе Replit. Совместная работа нескольких процессов с одной папкой данных не поддерживается.
 
-### File Structure
-- `SchoolOlympiadQuizBot.py` - Main application file
-- `quiz_bot.db` - SQLite database
-- `quiz_conversation_states.pkl` - Persistent conversation states
-- `requirements.txt` - Python dependencies
+## Пользовательские действия
 
-## Configuration
+Бот работает в личной переписке; сообщения из групп и каналов игнорируются. Это также исключает смешивание выбранной задачи между чатами.
 
-### Required Environment Variables
-Set these in Replit Secrets:
+1. Отправьте `/start`, нажмите «Начать» и выберите год.
+2. Выберите задание. При длинном списке используйте кнопки страниц.
+3. Кнопки «Подсказка» и «Ответ» показывают соответствующие материалы.
+4. «Задачи по теме» показывает другие задания хотя бы с одной общей темой по всем годам. Текущее задание исключено из списка.
+5. «К выбору задач» возвращает к заданиям текущего года, «К выбору года» — к годам.
+6. `/cancel`, «Отмена» или `Cancel` завершают диалог; `/start` начинает заново из любого состояния.
 
-1. **BOT_TOKEN** (required)
-   - Your Telegram Bot API token
-   - Get from @BotFather on Telegram
-   - Example: `123456789:ABCdefGHIjklMNOpqrsTUVwxyz`
+Подсказка и ответ доступны кнопками; команды `/hint`, `/answer`, `/next` не реализованы. Длинные тексты делятся на сообщения. Если изображение не удалось отправить, бот сообщает об этом и оставляет меню доступным.
 
-2. **ADMIN_IDS** (required for admin features)
-   - Comma-separated list of Telegram user IDs
-   - These users can access `/admin` command
-   - Get your ID from @userinfobot on Telegram
-   - Example: `123456789,987654321`
+Выбор задачи сохраняется через `PicklePersistence` и восстанавливается после обычного перезапуска с той же папкой данных. Период записи — 5 секунд; при аварийном завершении последние действия могут не сохраниться. После удаления или полной замены данных устаревшая выбранная задача сбрасывается. После дополнения данные выбранной задачи перечитываются из базы.
 
-### Automatic Environment Variables
-- `REPLIT_DEV_DOMAIN` - Automatically set by Replit, used for webhook URL
-- `PORT` - Defaults to 5000
+## Администрирование
 
-## How to Use
+Отправьте `/admin` либо нажмите «🛡️ Админка». Права проверяются при входе и при каждой загрузке или очистке, включая восстановленный после перезапуска диалог.
 
-### For Regular Users
-1. Start a chat with your bot on Telegram
-2. Send `/start` to begin
-3. Select a topic from the menu
-4. Use commands:
-   - `/hint` - Get a hint for the current question
-   - `/answer` - Show the answer
-   - `/next` - Move to the next question
-   - `/cancel` - Exit the quiz
+- **📁 Загрузить данные:** полностью заменить задания, годы и темы содержимым нового пакета.
+- **📥 Дополнить данные:** добавить новые задания и обновить существующие по паре `(Year, Exercise)`. Для совпавшего задания содержимое и список тем заменяются данными новой строки.
+- **🧹 Удалить данные:** после подтверждения удалить задания, темы, годы и неиспользуемые изображения. Список пользователей сохраняется.
+- **↩️ Выйти:** вернуться к начальному пользовательскому меню.
 
-### For Administrators
-1. Send `/admin` to access the admin panel
-2. Options:
-   - **📁 Upload data**: Replace entire database with new Excel file
-   - **📥 Add data**: Append questions from Excel file
-   - **🧹 Clear database**: Delete all topics and questions
-   - **↩️ Exit**: Return to normal mode
+После загрузки бот показывает количество заданий, годов и тем в принятом файле. Если пакет некорректен, импорт отклоняется целиком; существующие данные сохраняются. Сообщение об ошибке строки указывает номер строки Excel. Для отмены ожидания архива используйте `/cancel`.
 
-### Excel File Format for Admin
-Your Excel file must have these columns:
-- **Тема** (Topic) - Required
-- **Вопрос** (Question) - Required
-- **Подсказка** (Hint) - Required
-- **Ответ** (Answer) - Required
-- **Сложность** (Difficulty) - Optional (defaults to 'medium')
+## Формат пакета ZIP
 
-## Recent Changes
-- **2025-10-05**: Migrated from Render to Replit
-  - Changed `RENDER_EXTERNAL_URL` to `REPLIT_DEV_DOMAIN`
-  - Updated port from 10000 to 5000
-  - Changed persistence file path to current directory
-  - Made ADMIN_IDS configurable via environment variable
+Архив должен содержать ровно один `.xlsx` и все изображения, указанные в нём. `.xls`, архивы с паролем, ссылки и повторяющиеся имена файлов не поддерживаются. Расширение ZIP/XLSX может быть в любом регистре; MIME-тип документа не используется для определения формата.
 
-## Dependencies
-- python-telegram-bot==22.3 - Telegram Bot API
-- openpyxl==3.1.5 - Excel file parsing
-- flask==3.0.3 - Web server for webhooks
-- gunicorn==22.0.0 - Production WSGI server (optional)
+Вложенная общая папка допустима. Пути к изображениям в таблице задаются относительно папки Excel:
 
-## Development Notes
-- The bot uses webhook mode (not polling) for better reliability
-- Conversation states persist across restarts
-- Database uses foreign key constraints for data integrity
-- All logs are visible in the Replit console
+```text
+materials.zip
+└── materials/
+    ├── tasks.xlsx
+    └── pictures/
+        └── task1.png
+```
 
-## Troubleshooting
-- If bot doesn't respond: Check that BOT_TOKEN is set correctly
-- If admin commands don't work: Verify your user ID is in ADMIN_IDS
-- If webhook fails: Replit will automatically generate a new domain URL on restart
+Для такого пакета значение `Task_picture` — `pictures/task1.png`. Используйте `/` как разделитель и точно соблюдайте регистр имён для совместимости с Replit/Linux. Абсолютные пути и выход через `..` запрещены. При дополнении изображения также должны присутствовать в новом пакете, даже если файл с похожим именем уже загружался.
+
+Используется активный лист книги. Первая строка — заголовки:
+
+| Столбец | Правило |
+| --- | --- |
+| `Year` | Положительное целое число, например `2025`. |
+| `Exercise` | Положительный целый номер задания в данном году. Старое написание `Excercise` также принимается. |
+| `Topic` | Одна или несколько тем через запятую; повторы удаляются. |
+| `Task` | Текст условия либо пустая ячейка при заполненном `Task_picture`. Сам столбец обязателен. |
+| `Hint` | Текст подсказки либо пустая ячейка при заполненном `Hint_picture`. Сам столбец обязателен. |
+| `Answer` | Текст ответа либо пустая ячейка при заполненном `Answer_picture`. Сам столбец обязателен. Число `0` допустимо. |
+| `Task_picture` | Необязательный столбец с путём к PNG/JPEG для условия. |
+| `Hint_picture` | Необязательный столбец с путём к PNG/JPEG для подсказки. |
+| `Answer_picture` | Необязательный столбец с путём к PNG/JPEG для ответа. |
+
+Пример строки: `2025 | 1 | Алгебра, Геометрия | Найдите x | Используйте теорему | 42 | pictures/task1.png`.
+
+Пустые строки пропускаются. Остальные строки должны быть полностью корректны. Формулы замените готовыми значениями. Повтор одной пары года и задания в одном файле запрещён. Не используйте одновременно `Exercise` и `Excercise`.
+
+Ограничения импорта:
+
+- ZIP — до 20 МиБ; изображение — до 10 МиБ, PNG/JPEG.
+- Распакованный ZIP и внутреннее содержимое XLSX — каждый до 100 МиБ и до 2000 элементов.
+- Лист — до 10000 строк данных плюс строка заголовков и до 32 столбцов.
+- `Year` и `Exercise` — от 1 до 2147483647; дроби, логические значения и бесконечности запрещены.
+
+Telegram дополнительно проверяет формат и размеры фотографий; используйте обычные корректные PNG/JPEG. Имена файлов на сервере генерируются заново и могут отличаться от имён в пакете.
+
+## Хранение данных и обновление существующей установки
+
+В `BOT_DATA_DIR` находятся:
+
+- `quiz_bot.db` — SQLite: `years`, `topics`, `olympiads`, `olympiad_topics`, `users`.
+- `images/` — изображения.
+- `conversation_states.pkl` — состояния диалогов и выбранные задачи.
+
+Перед обновлением остановите бот и скопируйте все три объекта в резервную копию. Существующая схема SQLite поддерживается; при запуске удаляются оставшиеся от старой версии связи, у которых отсутствуют задание или тема. Существующие пользователи, задания и изображения сохраняются. Старая версия не сохраняла содержимое выбранной задачи: такую сессию потребуется начать заново через `/start`. Для новой версии продолжение после перезапуска покрыто тестом.
+
+Импорт сначала проверяет все строки и наличие картинок. Новые картинки получают уникальные имена и записываются до фиксации единой SQL-транзакции. При ошибке транзакция откатывается и новые файлы удаляются; старые картинки не перезаписываются. Неиспользуемые файлы удаляются только после успешного изменения базы. Авария до фиксации может оставить лишние файлы, которые соберёт следующая успешная загрузка или очистка. Ошибка удаления лишних файлов записывается в журнал и не отменяет уже принятый импорт.
+
+Храните папку данных на носителе, сохранность которого обеспечена вашим окружением. `BOT_DATA_DIR` лишь выбирает путь и не создаёт постоянное облачное хранилище. Наличие SQLite в приложении и `ignorePorts` не гарантирует сохранность файлов при повторной публикации, замене или удалении контейнера. Перед такими операциями делайте резервную копию; не рассчитывайте на локальные файлы опубликованного приложения как на единственный экземпляр данных. Не подменяйте `.pkl` файлами из непроверенных источников.
+
+## Replit
+
+`.replit` настроен на **polling**: бот сам получает обновления Telegram. Flask, Gunicorn, webhook URL, `PORT` и открытый порт `5000` не требуются.
+
+1. Добавьте `BOT_TOKEN` и `ADMIN_IDS` в Secrets.
+2. В Shell выполните `python -m pip install -r requirements.txt`.
+3. Нажмите Run. Результат отображается в Console; веб-страницы у бота нет.
+4. Для постоянного запуска выберите Reserved VM и режим background worker. Build: `python -m pip install -r requirements.txt`; Run: `python SchoolOlympiadQuizBot.py`. Проверьте Secrets отдельно для опубликованного приложения.
+5. Остановите запуск в редакторе, прежде чем включать опубликованный экземпляр. Продумайте резервное копирование папки данных до загрузки реальных материалов.
+
+В `.replit` удалены `waitForPort`, веб-просмотр и привязка порта. Для deployment задано `ignorePorts = true`, чтобы отсутствие HTTP-сервера не считалось ошибкой. Настройки проверены по [документации конфигурации Replit](https://docs.replit.com/features/project-setup/configuration). Reserved VM предназначен в том числе для ботов и фоновой работы: [типы развёртывания](https://docs.replit.com/features/publishing/deployment-types).
+
+## Проверки и диагностика
+
+Из корня проекта:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+Тесты используют настоящую маршрутизацию `python-telegram-bot`, SQLite и файл сохранения состояния во временной папке. HTTP Telegram заменён локальным транспортом: настоящий токен и связь с Telegram для тестов не нужны.
+
+Проверяются меню и админка, отмена, переходы после подсказки и ответа, восстановление после перезапуска, права, длинный текст, страницы, замена/дополнение/очистка, откат импорта, изображения и ограничения архивов. Это не проверка доступности Telegram и не факт успешного развёртывания в Replit.
+
+Если бот не отвечает, проверьте журнал, переменные окружения и отсутствие второго процесса с тем же токеном. При `Conflict` остановите другой экземпляр. Если материалы пропали после перезапуска, проверьте `BOT_DATA_DIR` и сохранность папки. При ошибке Excel используйте точные заголовки из таблицы выше и сохраните книгу как `.xlsx`.
+
+Код разделён на `SchoolOlympiadQuizBot.py` (точка входа), `quiz_app.py` (диалоги и polling) и `quiz_storage.py` (база и импорт). Зависимости закреплены в `requirements.txt`: `python-telegram-bot==22.3`, `openpyxl==3.1.5`.
